@@ -1,0 +1,62 @@
+//STIPMAIN JOB (BENPAY,RUN),'MONTHLY CYCLE',
+//             CLASS=A,MSGCLASS=X,REGION=0M,NOTIFY=&SYSUID
+//*-----------------------------------------------------------------*
+//* STIPMAIN - monthly OASDI / SSI benefit payment cycle.
+//* Run on the second-to-last business day of each month (T-2).
+//* Inputs:  EARNHIST.MASTER, BENMAST.MASTER (KSDS, current).
+//* Outputs: NACHA file to FRB Minneapolis, check file to BPD,
+//*          GL feed to GL.JOURNAL.IN, audit log to AUDLOG.MASTER.
+//*-----------------------------------------------------------------*
+//JOBLIB   DD DISP=SHR,DSN=BENPAY.LOAD
+//*
+//* ---------- STEP 010 : Entitlement recompute ----------
+//STIP010  EXEC PGM=STIP010
+//STEPLIB  DD DISP=SHR,DSN=BENPAY.LOAD
+//EARNHIST DD DISP=SHR,DSN=BENPAY.EARNHIST.MASTER
+//BENMAST  DD DISP=SHR,DSN=BENPAY.BENMAST.MASTER
+//AUDLOG   DD DISP=MOD,DSN=BENPAY.AUDLOG.MASTER
+//SYSOUT   DD SYSOUT=*
+//*
+//* ---------- STEP 020 : COLA application ----------
+//STIP020  EXEC PGM=STIP020,COND=(0,NE)
+//BENMAST  DD DISP=SHR,DSN=BENPAY.BENMAST.MASTER
+//PARMCARD DD DISP=SHR,DSN=BENPAY.PARM(COLA)
+//AUDLOG   DD DISP=MOD,DSN=BENPAY.AUDLOG.MASTER
+//SYSOUT   DD SYSOUT=*
+//*
+//* ---------- STEP 030 : Deductions ----------
+//STIP030  EXEC PGM=STIP030,COND=(0,NE)
+//BENMAST  DD DISP=SHR,DSN=BENPAY.BENMAST.MASTER
+//PAYWORK  DD DSN=&&PAYWORK,DISP=(NEW,PASS),
+//            UNIT=SYSDA,SPACE=(CYL,(50,10))
+//SYSOUT   DD SYSOUT=*
+//*
+//* ---------- STEP 035 : Sort PAYWORK by routing for ACH batch ----
+//SORT035  EXEC PGM=SORT,COND=(0,NE)
+//SORTIN   DD DSN=&&PAYWORK,DISP=(OLD,PASS)
+//SORTOUT  DD DSN=&&PAYSORT,DISP=(NEW,PASS),
+//            UNIT=SYSDA,SPACE=(CYL,(50,10))
+//SYSIN    DD *
+   SORT FIELDS=(78,9,CH,A,87,15,CH,A)
+/*
+//*
+//* ---------- STEP 040 : Payment generation ----------
+//STIP040  EXEC PGM=STIP040,COND=(0,NE)
+//PAYWORK  DD DSN=&&PAYSORT,DISP=(OLD,PASS)
+//NACHAFIL DD DSN=BENPAY.NACHA.OUT(+1),DISP=(NEW,CATLG),
+//            UNIT=SYSDA,SPACE=(CYL,(20,5)),
+//            DCB=(RECFM=FB,LRECL=94,BLKSIZE=9400)
+//CHECKREQ DD DSN=BENPAY.CHKREQ.OUT(+1),DISP=(NEW,CATLG),
+//            UNIT=SYSDA,SPACE=(CYL,(10,5)),
+//            DCB=(RECFM=FB,LRECL=200,BLKSIZE=20000)
+//PAYRELEA DD DSN=BENPAY.PAYRELEA(+1),DISP=(NEW,CATLG),
+//            UNIT=SYSDA,SPACE=(CYL,(20,5))
+//SYSOUT   DD SYSOUT=*
+//*
+//* ---------- STEP 060 : GL feed ----------
+//STIP060  EXEC PGM=STIP060,COND=(0,NE)
+//PAYRELEA DD DSN=BENPAY.PAYRELEA(0),DISP=SHR
+//GLPRD    DD DISP=SHR,DSN=BENPAY.GL.PERIOD
+//GLOUT    DD DSN=BENPAY.GL.JOURNAL.IN(+1),DISP=(NEW,CATLG),
+//            UNIT=SYSDA,SPACE=(CYL,(10,5))
+//SYSOUT   DD SYSOUT=*
